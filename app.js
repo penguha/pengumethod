@@ -4,16 +4,21 @@
 //   zilem        -> Patchbox, loaded from CompressBase at runtime (needs internet)
 // Powered by CompressBase (https://compressbase.com/). Keep the credit visible.
 
+import './lib/compat.js';
+
 const $ = s => document.querySelector(s);
 const TAG = ' | pengu method #pengumethod |';
-const REMOTE_CLIENT = 'https://compressbase.com/method-api/client.mjs';
+const REMOTE_ORIGIN = 'https://compressbase.com';
+// Same-origin proxy (vercel.json rewrite) first, so the browser never hits a CORS wall; direct URL as backup.
+const REMOTE_CLIENTS = [
+  { url: new URL('cb/method-api/client.mjs', location.href).href, base: new URL('cb/', location.href).href },
+  { url: REMOTE_ORIGIN + '/method-api/client.mjs', base: REMOTE_ORIGIN }
+];
 
 const state = { file: null, method: 'editing-news', outUrl: null, outFile: null, abort: null, dims: null };
 
-$('#gate-url').textContent = location.host || location.href;
-
 /* ---------- helpers ---------- */
-const isMp4 = f => f && (f.type === 'video/mp4' || /\.mp4$/i.test(f.name));
+const isVideo = f => f && (/^video\/(mp4|quicktime|x-m4v)$/.test(f.type) || /\.(mp4|m4v|mov)$/i.test(f.name));
 const fmtSize = b => (b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(2) + ' GB' : (b / 1024 ** 2).toFixed(1) + ' MB');
 const show = (el, msg) => { el.textContent = msg || ''; el.hidden = !msg; };
 
@@ -46,14 +51,14 @@ async function pick(file) {
   show($('#err1'), '');
   show($('#warn'), '');
   if (!file) return;
-  if (!isMp4(file)) {
+  if (!isVideo(file)) {
     state.file = null;
     $('#fileCard').hidden = true;
     $('#to2').disabled = true;
-    return show($('#err1'), 'Only MP4 files work. Export your video as MP4 and try again.');
+    return show($('#err1'), 'Only MP4 videos work. Export your video as MP4 and try again.');
   }
   state.file = file;
-  state.dims = await probe(file);
+  try { state.dims = await probe(file); } catch { state.dims = null; }
   const res = state.dims ? ` · ${state.dims[0]}×${state.dims[1]}` : '';
   $('#fName').textContent = file.name;
   $('#fInfo').textContent = fmtSize(file.size) + res;
@@ -90,15 +95,32 @@ document.querySelectorAll('.m').forEach(b =>
 );
 $('#back').addEventListener('click', () => go(1));
 
+let remote = null;
 async function loadClient(method) {
-  if (method === 'zilem') {
+  if (method !== 'zilem') return { mod: await import('./lib/client.js'), base: location.origin };
+  if (remote) return remote;
+  const fails = [];
+  for (const c of REMOTE_CLIENTS) {
     try {
-      return await import(REMOTE_CLIENT);
+      const mod = await import(c.url);
+      if (typeof mod.patchVideo !== 'function') throw new Error('patchVideo missing');
+      return (remote = { mod, base: c.base });
     } catch (e) {
-      throw new Error('Could not reach CompressBase for the Pengu Method (Patchbox). Check your connection or use Editing News.');
+      fails.push((e && e.message) || String(e));
     }
   }
-  return import('./lib/client.js');
+  throw new Error('Could not load the Pengu Method (Patchbox) from CompressBase (' + fails[0] + '). Check your connection, or use Editing News.');
+}
+
+// Turn engine errors into something readable.
+function friendly(err, method) {
+  const m = String((err && err.message) || err);
+  if (/^Could not load/.test(m)) return m;
+  if (/Requires video and audio/i.test(m)) return 'This video has no audio track. Editing News needs a video with sound.';
+  if (/AAC|audio/i.test(m) && method === 'editing-news') return 'Editing News needs normal AAC audio (the default for phone cameras and exports). Re-export the video as MP4 (H.264 + AAC) and try again.';
+  if (/Fragmented|fragmented|Expected conventional MP4|non-fragmented/i.test(m)) return 'This MP4 is fragmented / streaming-style. Re-export it as a standard MP4 and try again.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Network error while contacting CompressBase. Check your connection and try again.';
+  return m;
 }
 
 $('#apply').addEventListener('click', async () => {
@@ -111,20 +133,21 @@ $('#apply').addEventListener('click', async () => {
   const { signal } = state.abort;
 
   try {
-    const client = await loadClient(state.method);
-    const out = await client.patchVideo(state.file, {
+    const { mod, base } = await loadClient(state.method);
+    const out = await mod.patchVideo(state.file, {
       postingDevice: state.method,
-      assetsBaseURL: 'https://compressbase.com',
+      assetsBaseURL: base,
       signal,
       onStatus: s => { $('#status').textContent = s; }
     });
-    signal.throwIfAborted();
+    if (signal.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
     finish(out);
   } catch (err) {
     $('#working').hidden = true;
     $('#choose').hidden = false;
     if (err && err.name === 'AbortError') return;
-    show($('#err2'), String((err && err.message) || err));
+    console.error(err);
+    show($('#err2'), friendly(err, state.method));
   } finally {
     state.abort = null;
   }
@@ -135,7 +158,7 @@ $('#cancel').addEventListener('click', () => state.abort && state.abort.abort())
 /* ---------- step 3: download ---------- */
 function finish(blob) {
   if (state.outUrl) URL.revokeObjectURL(state.outUrl);
-  const base = state.file.name.replace(/\.mp4$/i, '');
+  const base = state.file.name.replace(/\.(mp4|m4v|mov)$/i, '');
   const name = `${base}-pengu.mp4`;
   state.outFile = new File([blob], name, { type: 'video/mp4', lastModified: Date.now() });
   state.outUrl = URL.createObjectURL(state.outFile);
@@ -147,7 +170,8 @@ function finish(blob) {
   $('#doneInfo').textContent = `${name} · ${fmtSize(state.outFile.size)}${res}`;
   $('#lowRes').hidden = !(state.dims && (Math.max(...state.dims) < 1920 || Math.min(...state.dims) < 1080));
 
-  const canShare = !!(navigator.canShare && navigator.canShare({ files: [state.outFile] }));
+  let canShare = false;
+  try { canShare = !!(navigator.canShare && navigator.canShare({ files: [state.outFile] })); } catch { /* old browser */ }
   $('#share').hidden = !canShare;
 
   $('#working').hidden = true;

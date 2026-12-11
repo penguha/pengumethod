@@ -37,7 +37,8 @@ body {
 .top { display: flex; align-items: center; justify-content: space-between; height: 44px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .14em; font-size: 13px; }
 .brand b { font-weight: 800; color: var(--mid); margin-left: .5em; }
-.logo { width: 28px; height: 28px; flex: none; border-radius: 8px; }
+.logo { width: 30px; height: 30px; flex: none; display: block; }
+.logo.hero { width: 72px; height: 72px; margin-bottom: 4px; }
 .count { font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--mid); letter-spacing: .08em; }
 
 /* ---------- stepper ---------- */
@@ -150,24 +151,6 @@ video { width: 100%; max-height: 52dvh; border-radius: var(--r); background: #0d
 .foot { margin-top: 28px; text-align: center; color: var(--dim); font-size: 12px; line-height: 1.6; }
 .foot p { margin: 0; }
 .foot a { color: var(--mid); text-underline-offset: 3px; }
-
-/* ---------- desktop gate ---------- */
-.gate { display: none; }
-
-@media (min-width: 821px) {
-  .app { display: none; }
-  .gate {
-    display: flex; min-height: 100dvh; flex-direction: column; align-items: center; justify-content: center;
-    gap: 16px; padding: 40px; text-align: center;
-  }
-  .gate h1 { font-size: 72px; }
-  .gate p { margin: 0; max-width: 28ch; color: var(--mid); font-size: 18px; }
-  .gate code {
-    font: 14px ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg);
-    border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; background: var(--card);
-  }
-  .logo.big { width: 96px; height: 96px; border-radius: 22px; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .panel { animation: none; }
