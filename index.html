@@ -9,14 +9,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="description" content="Pengu Method: upload a video, choose a method, download the patched file. Mobile only.">
 <title>Pengu Method</title>
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon32.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <!-- Shown instead of the app on any screen wider than a phone -->
 <section class="gate" aria-labelledby="gate-title">
-  <svg class="logo big" viewBox="0 0 64 64" aria-hidden="true"><use href="#penguin"/></svg>
+  <img class="logo big" src="icons/icon128.png" alt="" width="96" height="96">
   <h1 id="gate-title">Mobile only</h1>
   <p>Pengu Method is built for phones. Open this page on your phone to continue.</p>
   <code id="gate-url"></code>
@@ -25,7 +26,7 @@
 <main class="app" id="app" data-step="1">
   <header class="top">
     <div class="brand">
-      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#penguin"/></svg>
+      <img class="logo" src="icons/icon48.png" alt="" width="28" height="28">
       <span>PENGU<b>METHOD</b></span>
     </div>
     <span class="count" id="count">1 / 3</span>
@@ -109,18 +110,6 @@
     <p>Powered by <a href="https://compressbase.com/" target="_blank" rel="noopener">CompressBase</a></p>
   </footer>
 </main>
-
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="penguin" viewBox="0 0 64 64">
-    <ellipse cx="32" cy="34" rx="19" ry="25" fill="#fff"/>
-    <ellipse cx="32" cy="42" rx="11" ry="16" fill="#000"/>
-    <circle cx="25.5" cy="20" r="2.8" fill="#000"/>
-    <circle cx="38.5" cy="20" r="2.8" fill="#000"/>
-    <path d="M27.5 26h9L32 32z" fill="#000"/>
-    <ellipse cx="23" cy="59" rx="7" ry="2.6" fill="#fff"/>
-    <ellipse cx="41" cy="59" rx="7" ry="2.6" fill="#fff"/>
-  </symbol>
-</svg>
 
 <script type="module" src="app.js"></script>
 </body>

@@ -12,7 +12,7 @@ Static site, no build step.
 
 ## Methods
 
-- **Editing News (OBX)**: bundled in `lib/obx.mjs`, runs fully on the device.
+- **Editing News (OBX)**: bundled in `lib/obx.js`, runs fully on the device.
 - **Pengu Method (Patchbox)**: loaded at runtime from `https://compressbase.com/method-api/client.mjs`, needs internet.
 
 ## Layout

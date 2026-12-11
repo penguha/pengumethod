@@ -37,7 +37,7 @@ body {
 .top { display: flex; align-items: center; justify-content: space-between; height: 44px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .14em; font-size: 13px; }
 .brand b { font-weight: 800; color: var(--mid); margin-left: .5em; }
-.logo { width: 28px; height: 28px; flex: none; }
+.logo { width: 28px; height: 28px; flex: none; border-radius: 8px; }
 .count { font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--mid); letter-spacing: .08em; }
 
 /* ---------- stepper ---------- */
@@ -166,7 +166,7 @@ video { width: 100%; max-height: 52dvh; border-radius: var(--r); background: #0d
     font: 14px ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg);
     border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; background: var(--card);
   }
-  .logo.big { width: 96px; height: 96px; }
+  .logo.big { width: 96px; height: 96px; border-radius: 22px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

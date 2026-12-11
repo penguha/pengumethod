@@ -98,7 +98,7 @@ async function loadClient(method) {
       throw new Error('Could not reach CompressBase for the Pengu Method (Patchbox). Check your connection or use Editing News.');
     }
   }
-  return import('./lib/client.mjs');
+  return import('./lib/client.js');
 }
 
 $('#apply').addEventListener('click', async () => {
