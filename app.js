@@ -4,7 +4,7 @@
 //   zilem        -> Patchbox, loaded from CompressBase at runtime (needs internet)
 // Powered by CompressBase (https://compressbase.com/). Keep the credit visible.
 
-import './lib/compat.js';
+import './compat.js';
 
 const $ = s => document.querySelector(s);
 const TAG = ' | pengu method #pengumethod |';
@@ -97,7 +97,7 @@ $('#back').addEventListener('click', () => go(1));
 
 let remote = null;
 async function loadClient(method) {
-  if (method !== 'zilem') return { mod: await import('./lib/client.js'), base: location.origin };
+  if (method !== 'zilem') return { mod: await import('./client.js'), base: location.origin };
   if (remote) return remote;
   const fails = [];
   for (const c of REMOTE_CLIENTS) {

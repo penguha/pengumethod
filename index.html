@@ -11,10 +11,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="description" content="Pengu Method: upload a video, choose a method, download the patched file.">
 <title>Pengu Method</title>
-<link rel="icon" href="icons/icon32.png" type="image/png" sizes="32x32">
-<link rel="icon" href="icons/icon192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="icon32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="icon192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>
+/* Phones/tablets only: decided by device, not by screen width */
+(function(){var n=navigator,ua=n.userAgent||'',t=n.maxTouchPoints||0,
+m=/Android|iPhone|iPad|iPod|Mobile|Silk|Opera Mini/i.test(ua)||(/Mac/.test(n.platform||'')&&t>1)||(t>0&&window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+if(!m)document.documentElement.setAttribute('data-desktop','');})();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -26,6 +32,13 @@
     <path fill="#fff" fill-rule="evenodd" d="M44 28h30c17 0 28 10 28 25s-11 25-28 25H62v22H44V28zm18 16v18h10c7 0 12-3 12-9s-5-9-12-9H62z"/>
   </symbol>
 </svg>
+
+<section class="gate" aria-labelledby="gate-title">
+  <svg class="logo big" width="96" height="96" aria-hidden="true"><use href="#logo"/></svg>
+  <h1 id="gate-title">Mobile only</h1>
+  <p>Pengu Method works on phones only. Open this page on your phone to continue.</p>
+  <code id="gate-url"></code>
+</section>
 
 <main class="app" id="app" data-step="1">
   <header class="top">
@@ -118,6 +131,7 @@
 
 <noscript><p class="error" style="margin:16px">JavaScript is required.</p></noscript>
 <script nomodule>document.getElementById('app').insertAdjacentHTML('afterbegin','<p class="error">Your browser is too old. Update it (iOS 14+ / Chrome 90+) and reload.</p>')</script>
+<script>document.getElementById("gate-url").textContent=location.host||location.href</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

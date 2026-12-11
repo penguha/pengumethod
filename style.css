@@ -152,6 +152,18 @@ video { width: 100%; max-height: 52dvh; border-radius: var(--r); background: #0d
 .foot p { margin: 0; }
 .foot a { color: var(--mid); text-underline-offset: 3px; }
 
+/* ---------- desktop gate (shown only when the device is not a phone/tablet) ---------- */
+.gate { display: none; }
+html[data-desktop] .app { display: none; }
+html[data-desktop] .gate {
+  display: flex; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; padding: 40px; text-align: center;
+}
+.gate h1 { font-size: 64px; }
+.gate p { margin: 0; max-width: 30ch; color: var(--mid); font-size: 18px; }
+.gate code { font: 14px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; background: var(--card); }
+.logo.big { width: 96px; height: 96px; }
+
 @media (prefers-reduced-motion: reduce) {
   .panel { animation: none; }
   .bar i { animation-duration: 3s; }
