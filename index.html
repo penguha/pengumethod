@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pengu Method">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="description" content="Pengu Method: upload method for phones, plus quality and FPS enhancer tools for phone and PC.">
+<meta name="description" content="Pengu Method: upload method for phones.">
 <title>Pengu Method</title>
 <link rel="icon" href="icon32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="icon192.png" type="image/png" sizes="192x192">
@@ -21,7 +21,7 @@
 m=/Android|iPhone|iPad|iPod|Mobile|Silk|Opera Mini/i.test(ua)||(/Mac/.test(n.platform||'')&&t>1)||(t>0&&window.matchMedia&&matchMedia('(pointer:coarse)').matches);
 if(!m)document.documentElement.setAttribute('data-desktop','');})();
 </script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -138,82 +138,13 @@ if(!m)document.documentElement.setAttribute('data-desktop','');})();
 
   <!-- ===== CATEGORY 2: TOOLS (mobile + PC) ===== -->
   <div class="view" id="view-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
-    <section class="panel" id="tools" data-tool="enhance" aria-labelledby="tt">
+    <section class="panel" id="tools" aria-labelledby="tt">
       <span class="plat">Mobile + PC</span>
       <h1 id="tt">Tools</h1>
-      <p class="sub" id="tSub">Scan your edit for problems, then fix them automatically.</p>
-
-      <div class="methods" id="tPick" role="radiogroup" aria-label="Tool">
-        <button type="button" class="m" role="radio" aria-checked="true" data-tool="enhance">
-          <span class="dot" aria-hidden="true"></span>
-          <span class="txt"><b>Enhancer</b><small>Fixes blur, low res, choppy fps. Up to 4K and 120 fps</small></span>
-        </button>
-        <button type="button" class="m" role="radio" aria-checked="false" data-tool="checker">
-          <span class="dot" aria-hidden="true"></span>
-          <span class="txt"><b>Pengu Checker</b><small>Paste a TikTok link: quality, fps, region, shadow ban check</small></span>
-        </button>
-      </div>
-
-      <label class="drop" id="tDrop">
-        <input type="file" id="tFile" accept="video/*,.mp4,.mov,.m4v,.webm">
-        <span class="plus" aria-hidden="true">+</span>
-        <strong>Select video</strong>
-        <small>MP4 / MOV / WebM</small>
-      </label>
-
-      <div class="file" id="tCard" hidden>
-        <div class="meta"><b id="tName">video.mp4</b><span id="tInfo">0 MB</span></div>
-        <button class="ghost sm" id="tChange" type="button">Change</button>
-      </div>
-
-      <div id="tScan" hidden>
-        <div class="bar" aria-hidden="true"><i></i></div>
-        <p class="status" id="tScanStatus" role="status">Scanning…</p>
-      </div>
-
-      <div id="tReport" hidden>
-        <h2>What I found</h2>
-        <ul class="finds" id="tFinds"></ul>
-        <h2>Output</h2>
-        <div class="opt"><span class="lbl">Resolution</span>
-          <div class="seg" id="tResSeg" role="radiogroup" aria-label="Resolution">
-            <button type="button" role="radio" aria-checked="true" data-v="auto">Auto</button>
-            <button type="button" role="radio" aria-checked="false" data-v="1080">1080p</button>
-            <button type="button" role="radio" aria-checked="false" data-v="1440">1440p</button>
-            <button type="button" role="radio" aria-checked="false" data-v="2160">4K</button>
-          </div></div>
-        <div class="opt"><span class="lbl">Frame rate</span>
-          <div class="seg" id="tFpsSeg" role="radiogroup" aria-label="Frame rate">
-            <button type="button" role="radio" aria-checked="true" data-v="auto">Auto</button>
-            <button type="button" role="radio" aria-checked="false" data-v="60">60</button>
-            <button type="button" role="radio" aria-checked="false" data-v="120">120</button>
-          </div></div>
-        <p class="out" id="tOut"></p>
-        <p class="note" id="tHeavy" hidden></p>
-      </div>
-
-      <p class="error" id="tErr" role="alert" hidden></p>
-      <button class="btn" id="tRun" type="button" hidden>Fix it</button>
-
-      <div id="tWork" hidden>
-        <div class="bar det" aria-hidden="true"><i id="tBar"></i></div>
-        <p class="status" id="tStatus" role="status">Starting…</p>
-        <p class="note">Runs in real time, so it takes as long as your video. Keep this screen open and awake.</p>
-        <button class="ghost" id="tCancel" type="button">Cancel</button>
-      </div>
-
-      <div id="tDone" hidden>
-        <video id="tPreview" controls playsinline preload="metadata"></video>
-        <p class="sub" id="tDoneInfo"></p>
-        <ul class="finds" id="tApplied"></ul>
-        <p class="note" id="tFmt" hidden></p>
-        <a class="btn" id="tSave" download>Download video</a>
-        <button class="btn alt" id="tShare" type="button" hidden>Share / save to Photos</button>
-        <button class="ghost" id="tAgain" type="button">Scan another video</button>
-      </div>
+      <p class="sub" id="tSub">Paste a TikTok link and it checks the video: quality, fps, region and visibility.</p>
 
       <!-- Pengu Checker -->
-      <div id="tChecker" class="chk" hidden>
+      <div id="tChecker" class="chk">
         <div class="linkrow">
           <input id="cUrl" type="url" inputmode="url" placeholder="Paste TikTok link" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="TikTok link">
           <button class="ghost sm" id="cPaste" type="button">Paste</button>
@@ -238,6 +169,6 @@ if(!m)document.documentElement.setAttribute('data-desktop','');})();
 <noscript><p class="error" style="margin:16px">JavaScript is required.</p></noscript>
 <script nomodule>document.getElementById('app').insertAdjacentHTML('afterbegin','<p class="error">Your browser is too old. Update it (iOS 14+ / Chrome 90+) and reload.</p>')</script>
 <script>document.getElementById("gate-url").textContent=location.host||location.href</script>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>

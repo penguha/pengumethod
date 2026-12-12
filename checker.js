@@ -2,7 +2,89 @@
 // The page is loaded through the same-origin proxy /tt/ (a rewrite in vercel.json), because browsers cannot read tiktok.com directly.
 // Everything here is black and white on purpose.
 
-import { measureMotion } from './tools.js?v=5';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const median = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+const snapFps = f => { for (const c of [24, 25, 30, 48, 50, 60, 90, 120]) if (Math.abs(f - c) / c < 0.08) return c; return Math.round(f * 10) / 10; };
+function seek(v, t) {
+  return new Promise(r => {
+    let done = false;
+    const f = () => { if (done) return; done = true; v.removeEventListener('seeked', f); r(); };
+    v.addEventListener('seeked', f);
+    v.currentTime = t;
+    setTimeout(f, 2500);
+  });
+}
+
+// Plays a video quietly and measures its frame rate from the frames the browser shows.
+async function measureMotion(v, dur) {
+  const out = { fps: null, dup: null, eff: null, uneven: null, jitter: null };
+  const span = Math.min(3.2, Math.max(0.6, dur - 0.3));
+  await seek(v, Math.max(0, Math.min(dur * 0.3, dur - span - 0.1)));
+  try { await v.play(); } catch (e) { return out; }
+
+  if (!('requestVideoFrameCallback' in v)) {
+    // Older browsers: count decoded frames over wall time.
+    const q = () => (v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames : null);
+    const a = q(), t0 = performance.now();
+    await sleep(span * 800);
+    const b = q();
+    v.pause();
+    if (a != null && b != null && b > a) out.fps = snapFps((b - a) / ((performance.now() - t0) / 1000));
+    out.eff = out.fps;
+    return out;
+  }
+
+  const sm = document.createElement('canvas');
+  sm.width = 64; sm.height = 36;
+  const sc = sm.getContext('2d', { willReadFrequently: true });
+  const N = 64 * 36;
+  let prev = null, lastT = null, lastPF = null, stop = false, tainted = false;
+  const ints = [], diffs = [];
+  const cb = (now, meta) => {
+    if (stop) return;
+    let g = null;
+    if (!tainted) {
+      // Cross-origin videos (links) block pixel reads: then we only use frame timing, no duplicate check.
+      try {
+        sc.drawImage(v, 0, 0, 64, 36);
+        const d = sc.getImageData(0, 0, 64, 36).data;
+        g = new Uint8Array(N);
+        for (let i = 0, j = 0; i < N; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+      } catch (e) { tainted = true; g = null; }
+    }
+    const contiguous = lastPF != null && meta.presentedFrames - lastPF === 1;
+    if (contiguous && meta.mediaTime > lastT) {
+      ints.push(meta.mediaTime - lastT);
+      if (g && prev) { let s = 0; for (let i = 0; i < N; i++) s += Math.abs(g[i] - prev[i]); diffs.push(s / N); }
+    }
+    prev = g; lastT = meta.mediaTime; lastPF = meta.presentedFrames;
+    v.requestVideoFrameCallback(cb);
+  };
+  v.requestVideoFrameCallback(cb);
+  await sleep(span * 1000);
+  stop = true;
+  v.pause();
+
+  if (ints.length >= 8) {
+    const mi = median(ints);
+    out.fps = snapFps(1 / mi);
+    out.jitter = ints.filter(i => Math.abs(i - mi) > 0.35 * mi).length / ints.length;
+    const THR = 0.12, moving = diffs.filter(x => x >= THR).length;
+    if (diffs.length >= 12 && moving >= diffs.length * 0.3) {
+      out.dup = 1 - moving / diffs.length;
+      const gaps = []; let c = 1;
+      for (const x of diffs) { if (x >= THR) { gaps.push(c); c = 1; } else c++; }
+      if (gaps.length >= 6) {
+        const freq = {}; gaps.forEach(g => { freq[g] = (freq[g] || 0) + 1; });
+        const mode = +Object.keys(freq).sort((a, b) => freq[b] - freq[a])[0];
+        out.uneven = gaps.filter(g => g !== mode).length / gaps.length > 0.2 && Math.max(...gaps) > 1 ? 1 : 0;
+      }
+    }
+    out.eff = out.dup != null ? out.fps * (1 - out.dup) : out.fps;
+  }
+  return out;
+}
+
 
 const $ = s => document.querySelector(s);
 const BUCKETS = [[2000, '4K'], [1300, '1440p'], [1000, '1080p'], [680, '720p'], [500, '540p'], [420, '480p'], [300, '360p']];
