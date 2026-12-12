@@ -151,18 +151,41 @@ function summarize(data) {
   return { state: 'hidden', code: d.statusCode };
 }
 
-async function lookup(url) {
-  const u = new URL(url);
-  const m = u.pathname.match(/\/(?:video|photo)\/(\d+)/);
-  if (!m) throw new Error('Paste the full video link (tiktok.com/@name/video/123…). Short links (vm.tiktok.com) cannot be opened from a website: open it in your browser first, then copy the full link.');
+const BAD_NET = 'Could not reach the checker. Check your connection and try again.';
+const isNetErr = e => e && (e.name === 'TypeError' || /load failed|failed to fetch|networkerror/i.test(String(e.message)));
+
+// Short links (vt./vm.tiktok.com, tiktok.com/t/...): TikTok's oEmbed endpoint accepts them and returns the video ID + author.
+async function expandShort(url) {
+  const r = await fetch('/tt/oembed?url=' + encodeURIComponent(url), { credentials: 'omit', cache: 'no-store' });
+  if (!r.ok) throw new Error('Could not open this short link. Copy the full link from TikTok and try again.');
+  const j = await r.json();
+  const id = (String(j.html || '').match(/data-video-id="(\d+)"/) || [])[1];
+  const user = (j.author_unique_id || String(j.author_url || '').split('/').pop() || '').replace(/^@/, '');
+  if (!id) throw new Error('This link does not point to a TikTok video.');
+  return new URL('https://www.tiktok.com/@' + (user || 'tiktok') + '/video/' + id);
+}
+
+// Old route: read the page through the /tt/ rewrite (full links only).
+async function viaRewrite(u, id) {
   const r = await fetch('/tt' + u.pathname, { credentials: 'omit' });
-  if (r.status === 404) return { state: 'hidden', code: 404, id: m[1] };
+  if (r.status === 404) return { state: 'hidden', code: 404, id };
   const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
   const el = doc.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
-  if (!el) return { state: 'unknown', id: m[1], reason: 'TikTok did not return the video data (it may have blocked the check). Try again later.' };
+  if (!el) return { state: 'unknown', id, reason: 'TikTok did not return the video data (it may have blocked the check). Try again later.' };
   const out = summarize(JSON.parse(el.textContent));
-  if (!out.id) out.id = m[1];
+  if (!out.id) out.id = id;
   return out;
+}
+
+async function lookup(url) {
+  let u = new URL(url);
+  let m = u.pathname.match(/\/(?:video|photo)\/(\d+)/);
+  try {
+    if (!m) { u = await expandShort(url); m = u.pathname.match(/\/(?:video|photo)\/(\d+)/); }
+    return await viaRewrite(u, m[1]);
+  } catch (e) {
+    throw isNetErr(e) ? new Error(BAD_NET) : e;
+  }
 }
 
 // Plays the video in a hidden player and measures the real frame rate from the frames the browser shows.
@@ -267,7 +290,7 @@ async function check(raw) {
   const url = extractLink(raw);
   showErr('');
   res.hidden = true;
-  if (!url) return showErr('Paste a TikTok video link (tiktok.com/@name/video/…).');
+  if (!url) return showErr('Paste a TikTok video link (tiktok.com or vt.tiktok.com).');
   input.value = url;
   const my = ++seq;
   go.disabled = true;
@@ -277,7 +300,7 @@ async function check(raw) {
     if (my !== seq) return;
     render(d, my);
   } catch (e) {
-    if (my === seq) showErr((e && e.message) || 'Could not check this video.');
+    if (my === seq) showErr(isNetErr(e) ? BAD_NET : (e && e.message) || 'Could not check this video.');
   } finally {
     if (my === seq) { load.hidden = true; go.disabled = false; }
   }

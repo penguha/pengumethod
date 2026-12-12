@@ -20,7 +20,7 @@ Static site, no build step.
 
 ## Tools
 
-- **Pengu Checker**: paste a TikTok video link (pasting checks it right away) and get a preview, quality, fps (measured in the background), resolution, bitrate, ID, region, post date and a shadow-ban estimate (does the post load for a logged-out viewer). Black and white UI. It reads the page through the `/tt/` rewrite in `vercel.json`, so it needs no extra files. Full tiktok.com video links only, not short vm.tiktok.com links. If TikTok blocks the request the result says "Unknown".
+- **Pengu Checker**: paste a TikTok video link (pasting checks it right away) and get a preview, quality, fps (measured in the background), resolution, bitrate, ID, region, post date and a shadow-ban estimate (does the post load for a logged-out viewer). Black and white UI. It reads the page through the `/tt/` rewrite in `vercel.json`, so it needs no extra files. Short links (vt.tiktok.com, vm.tiktok.com) are expanded through TikTok oEmbed via the same rewrite. If TikTok blocks the request the result says "Unknown".
 
 ## Layout
 
