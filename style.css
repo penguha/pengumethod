@@ -158,7 +158,7 @@ video { width: 100%; max-height: 52dvh; border-radius: var(--r); background: #0d
 }
 
 /* ================= categories (tabs) ================= */
-:root { --accent: #f5b400; }
+:root { --accent: #fff; }
 
 .tabs { display: flex; gap: 46px; margin: 4px 0 0; padding: 0 2px; border-bottom: 1px solid var(--line); }
 .tab {
