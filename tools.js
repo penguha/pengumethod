@@ -79,7 +79,7 @@ function frameStats(v, c, ctx) {
   return { luma: mean, contrast: Math.sqrt(Math.max(0, sq / n - mean * mean)), sat: sat / n, hi: hi / n, lo: lo / n, sharp, block };
 }
 
-async function measureMotion(v, dur) {
+export async function measureMotion(v, dur) {
   const out = { fps: null, dup: null, eff: null, uneven: null, jitter: null };
   const span = Math.min(3.2, Math.max(0.6, dur - 0.3));
   await seek(v, Math.max(0, Math.min(dur * 0.3, dur - span - 0.1)));
@@ -101,18 +101,24 @@ async function measureMotion(v, dur) {
   sm.width = 64; sm.height = 36;
   const sc = sm.getContext('2d', { willReadFrequently: true });
   const N = 64 * 36;
-  let prev = null, lastT = null, lastPF = null, stop = false;
+  let prev = null, lastT = null, lastPF = null, stop = false, tainted = false;
   const ints = [], diffs = [];
   const cb = (now, meta) => {
     if (stop) return;
-    sc.drawImage(v, 0, 0, 64, 36);
-    const d = sc.getImageData(0, 0, 64, 36).data, g = new Uint8Array(N);
-    for (let i = 0, j = 0; i < N; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+    let g = null;
+    if (!tainted) {
+      // Cross-origin videos (links) block pixel reads: then we only use frame timing, no duplicate check.
+      try {
+        sc.drawImage(v, 0, 0, 64, 36);
+        const d = sc.getImageData(0, 0, 64, 36).data;
+        g = new Uint8Array(N);
+        for (let i = 0, j = 0; i < N; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+      } catch (e) { tainted = true; g = null; }
+    }
     const contiguous = lastPF != null && meta.presentedFrames - lastPF === 1;
-    if (contiguous && prev && meta.mediaTime > lastT) {
+    if (contiguous && meta.mediaTime > lastT) {
       ints.push(meta.mediaTime - lastT);
-      let s = 0; for (let i = 0; i < N; i++) s += Math.abs(g[i] - prev[i]);
-      diffs.push(s / N);
+      if (g && prev) { let s = 0; for (let i = 0; i < N; i++) s += Math.abs(g[i] - prev[i]); diffs.push(s / N); }
     }
     prev = g; lastT = meta.mediaTime; lastPF = meta.presentedFrames;
     v.requestVideoFrameCallback(cb);

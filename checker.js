@@ -2,6 +2,8 @@
 // The page is loaded through the same-origin proxy /tt/ (a rewrite in vercel.json), because browsers cannot read tiktok.com directly.
 // Everything here is black and white on purpose.
 
+import { measureMotion } from './tools.js?v=3';
+
 const $ = s => document.querySelector(s);
 const BUCKETS = [[2000, '4K'], [1300, '1440p'], [1000, '1080p'], [680, '720p'], [500, '540p'], [420, '480p'], [300, '360p']];
 const quality = (w, h) => { const s = Math.min(w, h); for (const [min, n] of BUCKETS) if (s >= min) return n; return s ? s + 'p' : '–'; };
@@ -59,7 +61,9 @@ function summarize(data) {
       state: item.privateItem || item.secret ? 'hidden' : 'public', code: 0,
       id: item.id || null, region: item.locationCreated || null, createTime: item.createTime || null,
       author: (item.author && (item.author.uniqueId || item.author.nickname)) || null,
-      duration: v.duration || null, w, h, bitrate, codec: v.codecType || null, fps: findFps(v)
+      duration: v.duration || null, w, h, bitrate, codec: v.codecType || null, fps: findFps(v),
+      play: v.playAddr || v.downloadAddr || (v.bitrateInfo && v.bitrateInfo[0] && v.bitrateInfo[0].PlayAddr && v.bitrateInfo[0].PlayAddr.UrlList && v.bitrateInfo[0].PlayAddr.UrlList[0]) || null,
+      cover: v.originCover || v.cover || v.dynamicCover || null
     };
   }
   return { state: 'hidden', code: d.statusCode };
@@ -79,13 +83,51 @@ async function lookup(url) {
   return out;
 }
 
-function render(d) {
+// Plays the video in a hidden player and measures the real frame rate from the frames the browser shows.
+async function liveFps(src) {
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.setAttribute('playsinline', '');
+  v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+  document.body.appendChild(v);
+  try {
+    await new Promise((ok, no) => {
+      const t = setTimeout(() => no(new Error('timeout')), 12000);
+      v.onloadedmetadata = () => { clearTimeout(t); ok(); };
+      v.onerror = () => { clearTimeout(t); no(new Error('blocked')); };
+      v.src = src;
+    });
+    return await measureMotion(v, v.duration || 10);
+  } finally {
+    try { v.pause(); } catch (e) { /* ignore */ }
+    v.removeAttribute('src'); v.load(); v.remove();
+  }
+}
+
+function render(d, my) {
   res.textContent = '';
   const q = quality(d.w || 0, d.h || 0);
 
+  // preview player (falls back to the cover picture when TikTok refuses to serve the file)
+  const pv = el('div', 'pv');
+  const showCover = msg => {
+    pv.textContent = '';
+    if (d.cover) { const im = el('img'); im.src = d.cover; im.alt = ''; im.referrerPolicy = 'no-referrer'; pv.appendChild(im); }
+    pv.appendChild(el('p', 'cnote', msg));
+  };
+  if (d.play) {
+    const pvv = el('video'); pvv.controls = true; pvv.playsInline = true; pvv.preload = 'metadata'; pvv.loop = true;
+    if (d.cover) pvv.poster = d.cover;
+    pvv.addEventListener('error', () => showCover('TikTok blocked the preview from playing here.'));
+    pvv.src = d.play;
+    pv.appendChild(pvv);
+  } else showCover('No playable file was listed for this video.');
+  res.appendChild(pv);
+
   const big = el('div', 'big');
   const a = el('div'); a.append(el('div', 'q', q), el('div', 'lbl', 'Quality'));
-  const b = el('div'); b.append(el('div', 'fq', d.fps ? '≈' + Math.round(d.fps) + ' FPS' : '–'), el('div', 'lbl', d.fps ? 'Frame rate' : 'Frame rate not listed'));
+  const fq = el('div', 'fq', d.fps ? '≈' + Math.round(d.fps) + ' FPS' : '…'), fl = el('div', 'lbl', d.fps ? 'Frame rate (listed)' : 'Measuring in background');
+  const b = el('div'); b.append(fq, fl);
   big.append(a, b);
   res.appendChild(big);
 
@@ -121,6 +163,22 @@ function render(d) {
   if (d.state === 'unknown' && d.reason) res.appendChild(el('p', 'cnote', d.reason));
   res.appendChild(el('p', 'cnote', 'Shadow ban is an estimate: TikTok publishes no such flag, so this checks whether the video loads for a logged-out viewer. Private videos also show as not public. Quality is the resolution TikTok stores, not what your phone plays.'));
   res.hidden = false;
+
+  // background check: play the video quietly and measure the fps
+  if (d.play) {
+    liveFps(d.play).then(m => {
+      if (my !== seq) return;
+      if (m && m.fps) {
+        const fake = m.dup != null && m.dup > 0.2 && m.fps >= 50;
+        fq.textContent = '≈' + Math.round(fake ? m.eff : m.fps) + ' FPS';
+        fl.textContent = fake ? 'Fake ' + Math.round(m.fps) + ' (duplicate frames)' : 'Frame rate (measured)';
+      } else { fq.textContent = d.fps ? '≈' + Math.round(d.fps) + ' FPS' : '–'; fl.textContent = d.fps ? 'Frame rate (listed)' : 'Could not measure'; }
+    }).catch(() => {
+      if (my !== seq) return;
+      fq.textContent = d.fps ? '≈' + Math.round(d.fps) + ' FPS' : '–';
+      fl.textContent = d.fps ? 'Frame rate (listed)' : 'Preview blocked, not measured';
+    });
+  } else if (!d.fps) { fq.textContent = '–'; fl.textContent = 'Not available'; }
 }
 
 async function check(raw) {
@@ -135,7 +193,7 @@ async function check(raw) {
   try {
     const d = await lookup(url);
     if (my !== seq) return;
-    render(d);
+    render(d, my);
   } catch (e) {
     if (my === seq) showErr((e && e.message) || 'Could not check this video.');
   } finally {

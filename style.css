@@ -259,3 +259,7 @@ h2 { margin: 4px 0 0; font-size: 13px; letter-spacing: .12em; text-transform: up
 .cres .sb span:last-child { font-weight: 800; color: var(--fg); }
 .cres .sb.bad { border: 1px solid var(--fg); border-radius: 10px; padding: 9px 10px; margin-top: 6px; background: #141414; }
 .cres .cnote { margin: 10px 0 0; font-size: 12px; color: var(--mid); line-height: 1.5; }
+
+.cres .pv { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #000; }
+.cres .pv video, .cres .pv img { display: block; width: 100%; max-height: 50dvh; object-fit: contain; border: 0; border-radius: 0; }
+.cres .pv .cnote { margin: 0; padding: 10px 12px; }
