@@ -2,7 +2,7 @@
 // The page is loaded through the same-origin proxy /tt/ (a rewrite in vercel.json), because browsers cannot read tiktok.com directly.
 // Everything here is black and white on purpose.
 
-import { measureMotion } from './tools.js?v=3';
+import { measureMotion } from './tools.js?v=4';
 
 const $ = s => document.querySelector(s);
 const BUCKETS = [[2000, '4K'], [1300, '1440p'], [1000, '1080p'], [680, '720p'], [500, '540p'], [420, '480p'], [300, '360p']];

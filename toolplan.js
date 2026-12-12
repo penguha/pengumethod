@@ -92,3 +92,41 @@ export function fpsPlan(m) {
   p.bps = clamp(p.W * p.H * 60 * 0.09, 6e6, 40e6);
   return { finds, plan: p };
 }
+
+// Merged Enhancer: problems from both scans + one output plan (resolution up to 4K, fps up to 120).
+// opts.res: 'auto' | 1080 | 1440 | 2160 (short side)   opts.fps: 'auto' | 60 | 120
+export function enhancePlan(m, opts = {}) {
+  const q = qualityPlan(m), f = fpsPlan(m);
+  const finds = [...q.finds, ...f.finds].filter(x => x.level !== 'ok');
+  const problems = finds.length;
+  if (!problems) {
+    finds.push({ level: 'ok', title: 'No major problems found', detail: `${m.w}×${m.h}${m.fps ? ', ' + Math.round(m.eff || m.fps) + ' fps' : ''}. Picture and motion look fine.`, fix: 'Only a light sharpen is needed. You can still upscale or raise the fps below.' });
+  }
+  const p = { ...q.plan, fixes: q.plan.fixes.filter(x => !/^Upscaled|^Light sharpen/.test(x)), problems };
+
+  // resolution
+  if (opts.res && opts.res !== 'auto') {
+    const s = +opts.res / Math.min(m.w, m.h);
+    p.W = even(m.w * s); p.H = even(m.h * s);
+  }
+  p.up = p.W / m.w;
+  if (p.up > 1.05) {
+    p.sharp = Math.max(p.sharp, 0.6); p.denoise = Math.max(p.denoise, 0.25);
+    p.fixes.unshift(`Upscaled to ${p.W}×${p.H}`);
+  } else if (p.up < 0.95) p.fixes.unshift(`Downscaled to ${p.W}×${p.H}`);
+
+  // frame rate
+  const srcFps = Math.round(m.eff || m.fps || 30);
+  const fpsProblems = f.finds.filter(x => x.level !== 'ok').length;
+  let F;
+  if (opts.fps && opts.fps !== 'auto') F = +opts.fps;
+  else F = fpsProblems ? 60 : clamp(Math.round(m.fps || 30), 24, 60);
+  p.fps = F;
+  p.interp = F > srcFps + 1 || (fpsProblems > 0 && F >= 50);
+  if (p.interp) p.fixes.push(`${F} fps: duplicate frames removed, in-between frames generated`);
+  if (!p.fixes.length || (!problems && !p.interp && p.up <= 1.05)) p.fixes.push('Light sharpen');
+
+  p.bps = clamp(p.W * p.H * F * 0.12, 8e6, 80e6);
+  p.heavy = p.W * p.H * F > 1920 * 1080 * 60 * 1.01;
+  return { finds, plan: p };
+}

@@ -263,3 +263,14 @@ h2 { margin: 4px 0 0; font-size: 13px; letter-spacing: .12em; text-transform: up
 .cres .pv { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #000; }
 .cres .pv video, .cres .pv img { display: block; width: 100%; max-height: 50dvh; object-fit: contain; border: 0; border-radius: 0; }
 .cres .pv .cnote { margin: 0; padding: 10px 12px; }
+
+/* ---- Enhancer output options ---- */
+.opt { display: flex; flex-direction: column; gap: 8px; }
+.opt .lbl { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--mid); font-weight: 700; }
+.seg { display: flex; gap: 8px; }
+.seg button {
+  appearance: none; flex: 1; min-height: 46px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 12px; transition: background .15s, color .15s;
+}
+.seg button[aria-checked="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.out { margin: 0; font: 13px ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg); }

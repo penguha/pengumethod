@@ -2,7 +2,7 @@
 // 1) scan the video for problems  2) build a fix plan  3) re-render it on-device (WebGL) and re-record it.
 // Nothing is uploaded. Rendering runs in real time, so it takes as long as the video.
 
-import { qualityPlan, fpsPlan } from './toolplan.js';
+import { enhancePlan } from './toolplan.js';
 
 const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -12,7 +12,7 @@ const median = a => { const s = a.slice().sort((x, y) => x - y); return s[s.leng
 const snapFps = f => { for (const c of [24, 25, 30, 48, 50, 60, 90, 120]) if (Math.abs(f - c) / c < 0.08) return c; return Math.round(f * 10) / 10; };
 const abortErr = () => { const e = new Error('Aborted'); e.name = 'AbortError'; return e; };
 
-const T = { tool: 'quality', file: null, meta: null, abort: null, outUrl: null, outFile: null, busy: false };
+const T = { tool: 'enhance', opts: { res: 'auto', fps: 'auto' }, file: null, meta: null, abort: null, outUrl: null, outFile: null, busy: false };
 
 /* ---------------------------------------------------------------- video helpers */
 
@@ -173,13 +173,21 @@ async function analyze(file, say) {
 const VS = 'attribute vec2 a_pos;varying vec2 v_uv;void main(){v_uv=vec2(a_pos.x*.5+.5,.5-a_pos.y*.5);gl_Position=vec4(a_pos,0.,1.);}';
 const PRE = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
 
-// Quality: light denoise (flat areas only) -> contrast-adaptive sharpen (CAS style) -> gamma / contrast / saturation.
-const FS_QUALITY = PRE + `
-uniform sampler2D u_tex; uniform vec2 u_px; uniform float u_sharp,u_dn,u_gamma,u_con,u_sat;
+// One pass does everything: motion-adaptive blend of two real frames (for extra fps), light denoise on flat areas,
+// contrast-adaptive sharpen (CAS style), then gamma / contrast / saturation. With u_t = 1 it is a plain quality pass.
+const FS_ENH = PRE + `
+uniform sampler2D u_a,u_b; uniform vec2 u_px; uniform float u_t,u_sharp,u_dn,u_gamma,u_con,u_sat;
 varying vec2 v_uv;
-vec3 S(float x,float y){return texture2D(u_tex,v_uv+vec2(x,y)*u_px).rgb;}
+float T;
+vec3 P(float x,float y){
+  vec2 uv=v_uv+vec2(x,y)*u_px;
+  return mix(texture2D(u_a,uv).rgb,texture2D(u_b,uv).rgb,T);
+}
 void main(){
-  vec3 c=S(0.,0.),n=S(0.,-1.),s=S(0.,1.),w=S(-1.,0.),e=S(1.,0.);
+  vec3 a0=texture2D(u_a,v_uv).rgb, b0=texture2D(u_b,v_uv).rgb;
+  float still=1.-smoothstep(.10,.32,length(a0-b0));
+  T=mix(step(.5,u_t),u_t,still);
+  vec3 c=mix(a0,b0,T),n=P(0.,-1.),s=P(0.,1.),w=P(-1.,0.),e=P(1.,0.);
   vec3 avg=(c*2.+n+s+w+e)/6.;
   float d=length(c-avg);
   vec3 base=mix(c,avg,u_dn*(1.-smoothstep(.015,.1,d)));
@@ -192,18 +200,6 @@ void main(){
   float l=dot(o,vec3(.2126,.7152,.0722));
   o=mix(vec3(l),o,u_sat);
   gl_FragColor=vec4(clamp(o,0.,1.),1.);
-}`;
-
-// FPS: motion-adaptive blend between two real frames. Still areas get a smooth cross-fade,
-// fast-moving areas snap to the nearer frame so they do not ghost.
-const FS_FPS = PRE + `
-uniform sampler2D u_a,u_b; uniform float u_t;
-varying vec2 v_uv;
-void main(){
-  vec3 a=texture2D(u_a,v_uv).rgb, b=texture2D(u_b,v_uv).rgb;
-  float still=1.-smoothstep(.10,.32,length(a-b));
-  float t=mix(step(.5,u_t),u_t,still);
-  gl_FragColor=vec4(mix(a,b,t),1.);
 }`;
 
 function makeGL(canvas, fs) {
@@ -255,86 +251,79 @@ function pickMime() {
   return list.find(t => MediaRecorder.isTypeSupported(t)) || '';
 }
 
-async function enhance(file, tool, m, plan, { signal, onStatus, onProgress }) {
+async function enhance(file, m, plan, { signal, onStatus, onProgress }) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
     throw new Error('This browser cannot record video. Use a current Chrome, Edge, Safari or Firefox.');
   }
   const { v, close } = await openVideo(file, false);
   const cleanup = [close];
-  let wake = null, actx = null, rec = null, raf = 0, timer = 0;
+  let wake = null, actx = null, rec = null, raf = 0, timer = 0, stopped = false;
   try {
     if (navigator.wakeLock) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ } }
 
     const canvas = document.createElement('canvas');
     canvas.width = plan.W; canvas.height = plan.H;
-
-    // ----- renderer
-    let draw, onFrame = null, startLoop = null;
-    if (tool === 'quality') {
-      const g = makeGL(canvas, FS_QUALITY), { gl } = g, t = g.tex();
-      const k = Math.min(2, Math.max(1, plan.up || 1));
-      gl.uniform1i(g.U('u_tex'), 0);
-      gl.uniform2f(g.U('u_px'), k / plan.W, k / plan.H);
-      gl.uniform1f(g.U('u_sharp'), plan.sharp);
-      gl.uniform1f(g.U('u_dn'), plan.denoise);
-      gl.uniform1f(g.U('u_gamma'), plan.gamma);
-      gl.uniform1f(g.U('u_con'), plan.contrast);
-      gl.uniform1f(g.U('u_sat'), plan.sat);
-      draw = () => { g.upload(t, 0, v); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
-      onFrame = draw;
-    } else {
-      const g = makeGL(canvas, FS_FPS), { gl } = g;
-      const texs = [g.tex(), g.tex()];
-      let cur = 0, prev = 1, have = false, curWall = 0, interval = 33, curMedia = 0, lastUniq = 0, prevSmall = null;
-      gl.uniform1i(g.U('u_a'), 0);
-      gl.uniform1i(g.U('u_b'), 1);
-      const uT = g.U('u_t');
-      const sm = document.createElement('canvas');
-      sm.width = 64; sm.height = 36;
-      const sc = sm.getContext('2d', { willReadFrequently: true });
-      const N = 64 * 36;
-      // A source frame is "new" when it differs from the last one. Copies of the same frame are ignored,
-      // so the fake-60 / uneven cadence problem disappears before we interpolate.
-      onFrame = (now, meta) => {
-        sc.drawImage(v, 0, 0, 64, 36);
-        const d = sc.getImageData(0, 0, 64, 36).data, gray = new Uint8Array(N);
-        for (let i = 0, j = 0; i < N; i++, j += 4) gray[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
-        let diff = 99;
-        if (prevSmall) { let s = 0; for (let i = 0; i < N; i++) s += Math.abs(gray[i] - prevSmall[i]); diff = s / N; }
-        const t = performance.now();
-        if (diff < 0.5 && have && t - lastUniq < 250) return;
-        prevSmall = gray; lastUniq = t;
-        const media = meta && meta.mediaTime != null ? meta.mediaTime : v.currentTime;
-        if (!have) {
-          g.upload(texs[0], 0, v); g.upload(texs[1], 1, v);
-          have = true; interval = 33;
-        } else {
-          interval = Math.max(8, Math.min(250, (media - curMedia) * 1000));
-          prev = cur; cur = 1 - cur;
-          g.upload(texs[cur], cur, v);
-        }
-        curMedia = media; curWall = t;
-      };
-      draw = ts => {
-        if (!have) return;
-        const a = Math.min(1, Math.max(0, (performance.now() - curWall) / interval));
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texs[prev]);
-        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texs[cur]);
-        gl.uniform1f(uT, a);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      };
-      // fixed 60 fps output clock
-      startLoop = () => {
-        let last = 0;
-        const tick = ts => {
-          raf = requestAnimationFrame(tick);
-          if (ts - last < 14.5) return;
-          last = ts;
-          draw(ts);
-        };
-        raf = requestAnimationFrame(tick);
-      };
+    const g = makeGL(canvas, FS_ENH), { gl } = g;
+    if (gl.drawingBufferWidth < plan.W || gl.drawingBufferHeight < plan.H) {
+      throw new Error(`This device cannot render ${plan.W}×${plan.H}. Pick a lower resolution.`);
     }
+    const texs = [g.tex(), g.tex()];
+    const k = Math.min(2, Math.max(1, plan.up || 1));
+    gl.uniform1i(g.U('u_a'), 0);
+    gl.uniform1i(g.U('u_b'), 1);
+    gl.uniform2f(g.U('u_px'), k / plan.W, k / plan.H);
+    gl.uniform1f(g.U('u_sharp'), plan.sharp);
+    gl.uniform1f(g.U('u_dn'), plan.denoise);
+    gl.uniform1f(g.U('u_gamma'), plan.gamma);
+    gl.uniform1f(g.U('u_con'), plan.contrast);
+    gl.uniform1f(g.U('u_sat'), plan.sat);
+    const uT = g.U('u_t');
+    const F = plan.fps;
+
+    // ----- capture stream: one captured frame per draw when the browser allows it
+    let stream = canvas.captureStream(0), track = stream.getVideoTracks()[0];
+    const manual = !!(track && typeof track.requestFrame === 'function');
+    if (!manual) stream = canvas.captureStream(F);
+
+    let cur = 0, prev = 1, have = false, curWall = 0, interval = 33, curMedia = 0, lastUniq = 0, prevSmall = null, drawn = 0, t0 = 0;
+    const draw = t => {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texs[prev]);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texs[cur]);
+      gl.uniform1f(uT, t);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (manual) track.requestFrame();
+      drawn++;
+    };
+
+    const sm = document.createElement('canvas');
+    sm.width = 64; sm.height = 36;
+    const sc = sm.getContext('2d', { willReadFrequently: true });
+    const N = 64 * 36;
+    const onFrame = (now, meta) => {
+      if (!plan.interp) {                      // same fps: every source frame is drawn once
+        g.upload(texs[cur], cur, v); prev = cur; have = true; draw(1);
+        return;
+      }
+      // fps boost: only genuinely new source frames count; copies of the same frame are ignored
+      sc.drawImage(v, 0, 0, 64, 36);
+      const d = sc.getImageData(0, 0, 64, 36).data, gray = new Uint8Array(N);
+      for (let i = 0, j = 0; i < N; i++, j += 4) gray[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+      let diff = 99;
+      if (prevSmall) { let s = 0; for (let i = 0; i < N; i++) s += Math.abs(gray[i] - prevSmall[i]); diff = s / N; }
+      const t = performance.now();
+      if (diff < 0.5 && have && t - lastUniq < 250) return;
+      prevSmall = gray; lastUniq = t;
+      const media = meta && meta.mediaTime != null ? meta.mediaTime : v.currentTime;
+      if (!have) {
+        g.upload(texs[0], 0, v); g.upload(texs[1], 1, v);
+        have = true; interval = 33;
+      } else {
+        interval = Math.max(8, Math.min(250, (media - curMedia) * 1000));
+        prev = cur; cur = 1 - cur;
+        g.upload(texs[cur], cur, v);
+      }
+      curMedia = media; curWall = t;
+    };
 
     // ----- audio + recorder
     let dest = null;
@@ -346,8 +335,6 @@ async function enhance(file, tool, m, plan, { signal, onStatus, onProgress }) {
       dest = actx.createMediaStreamDestination();
       src.connect(dest); // not connected to speakers: processing is silent
     } catch (e) { dest = null; }
-
-    const stream = canvas.captureStream(tool === 'fps' ? 60 : plan.fps);
     if (dest) dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
     const mime = pickMime();
     const opts = { videoBitsPerSecond: Math.round(plan.bps) };
@@ -355,9 +342,10 @@ async function enhance(file, tool, m, plan, { signal, onStatus, onProgress }) {
     if (dest) opts.audioBitsPerSecond = 192000;
     rec = new MediaRecorder(stream, opts);
     const chunks = [];
+    let recErr = null;
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onerror = e => { recErr = (e && e.error && e.error.message) || 'The recorder failed. Try a lower resolution or fps.'; v.dispatchEvent(new Event('ended')); };
 
-    // ----- keep going when the tab is hidden
     const vis = () => {
       if (document.hidden) { v.pause(); if (rec.state === 'recording') rec.pause(); onStatus('Paused. Come back to this tab to continue.'); }
       else { if (rec.state === 'paused') rec.resume(); v.play().catch(() => {}); }
@@ -370,15 +358,29 @@ async function enhance(file, tool, m, plan, { signal, onStatus, onProgress }) {
     v.volume = 1;
     await v.play();
     rec.start(1000);
+    t0 = performance.now();
     onStatus('Enhancing…');
-    if (startLoop) startLoop();
+
+    if (plan.interp) {
+      // output clock: F frames per second, independent of the screen refresh rate (so 120 works on a 60 Hz screen)
+      const period = 1000 / F;
+      let next = performance.now();
+      const step = () => {
+        if (stopped) return;
+        const now = performance.now();
+        if (have) draw(Math.min(1, Math.max(0, (now - curWall) / interval)));
+        next += period;
+        if (next < now - period * 3) next = now;
+        timer = setTimeout(step, Math.max(0, next - performance.now()));
+      };
+      step();
+    }
     if ('requestVideoFrameCallback' in v) {
-      const loop = (now, meta) => { onFrame(now, meta); if (!v.ended) v.requestVideoFrameCallback(loop); };
+      const loop = (now, meta) => { onFrame(now, meta); if (!v.ended && !stopped) v.requestVideoFrameCallback(loop); };
       v.requestVideoFrameCallback(loop);
     } else {
-      const loop = ts => { onFrame(ts, null); if (tool === 'quality') raf = requestAnimationFrame(loop); };
-      if (tool === 'quality') raf = requestAnimationFrame(loop);
-      else { timer = setInterval(() => onFrame(performance.now(), null), 1000 / 60); cleanup.push(() => clearInterval(timer)); }
+      const loop = ts => { onFrame(ts, null); if (!stopped) raf = requestAnimationFrame(loop); };
+      raf = requestAnimationFrame(loop);
     }
     const prog = setInterval(() => onProgress(Math.min(1, v.currentTime / v.duration)), 250);
     cleanup.push(() => clearInterval(prog));
@@ -388,17 +390,21 @@ async function enhance(file, tool, m, plan, { signal, onStatus, onProgress }) {
       signal.addEventListener('abort', res, { once: true });
     });
     if (signal.aborted) throw abortErr();
+    if (recErr) throw new Error(recErr);
 
     onProgress(1);
     onStatus('Finishing…');
-    if (tool === 'quality') draw();
+    const secs = (performance.now() - t0) / 1000;
+    if (have) draw(1);
     await sleep(350);
-    const stopped = new Promise(r => { rec.onstop = r; });
+    const done = new Promise(r => { rec.onstop = r; });
     rec.stop();
-    await stopped;
+    await done;
     const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
-    return { blob: new Blob(chunks, { type }), type, noAudio: !dest };
+    return { blob: new Blob(chunks, { type }), type, noAudio: !dest, achieved: plan.interp ? drawn / Math.max(secs, 0.1) : null };
   } finally {
+    stopped = true;
+    clearTimeout(timer);
     cancelAnimationFrame(raf);
     try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* ignore */ }
     cleanup.forEach(f => { try { f(); } catch (e) { /* ignore */ } });
@@ -414,8 +420,7 @@ const ui = {
   err: $('#tErr'), run: $('#tRun'), work: $('#tWork'), done: $('#tDone'), sub: $('#tSub')
 };
 const SUB = {
-  quality: 'Scans for blur, low resolution, compression and bad light, then fixes them.',
-  fps: 'Scans for choppy, fake or uneven frame rate, then rebuilds it at smooth 60 fps.',
+  enhance: 'Scans for blur, low resolution, choppy fps and bad light, then fixes them. Upscale up to 4K and 120 fps.',
   checker: 'Paste a TikTok link and it checks the video: quality, fps, region and visibility.'
 };
 
@@ -449,14 +454,38 @@ function renderFinds(ul, finds, withFix) {
   }
 }
 
-function build() { return T.tool === 'quality' ? qualityPlan(T.meta) : fpsPlan(T.meta); }
+function build() { return enhancePlan(T.meta, T.opts); }
 
 function showReport() {
   const { finds, plan } = build();
   renderFinds($('#tFinds'), finds, true);
-  ui.run.textContent = plan.problems ? 'Fix it' : 'Run anyway';
+  ui.run.textContent = plan.problems ? 'Enhance' : 'Enhance anyway';
   $('#tRun').classList.toggle('alt', !plan.problems);
+  showOut();
   setState('report');
+}
+
+function showOut() {
+  const { plan } = build();
+  const lbl = plan.H >= 2160 || plan.W >= 2160 ? '4K' : Math.min(plan.W, plan.H) + 'p';
+  $('#tOut').textContent = `Output: ${plan.W}×${plan.H} (${lbl}) · ${plan.fps} fps` + (plan.interp ? ' · frames generated' : '');
+  const w = $('#tHeavy');
+  w.hidden = !plan.heavy;
+  w.textContent = 'Heavy setting. It renders in real time, so it works best on a PC with a good graphics card. Phones may fall short of the fps you pick, and the result tells you what was reached.';
+}
+
+function syncSeg() {
+  for (const [id, key] of [['#tResSeg', 'res'], ['#tFpsSeg', 'fps']]) {
+    document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v) === String(T.opts[key])));
+  }
+}
+for (const [id, key] of [['#tResSeg', 'res'], ['#tFpsSeg', 'fps']]) {
+  document.querySelectorAll(id + ' button').forEach(b => b.addEventListener('click', () => {
+    if (T.busy || !T.meta) return;
+    T.opts[key] = b.dataset.v === 'auto' ? 'auto' : +b.dataset.v;
+    syncSeg();
+    showOut();
+  }));
 }
 
 function reset() {
@@ -464,6 +493,8 @@ function reset() {
   T.outUrl = T.outFile = T.file = T.meta = null;
   const p = $('#tPreview'); p.pause(); p.removeAttribute('src'); p.load();
   $('#tFile').value = '';
+  T.opts = { res: 'auto', fps: 'auto' };
+  syncSeg();
   showErr('');
   setState('pick');
 }
@@ -505,7 +536,7 @@ $('#tAgain').addEventListener('click', reset);
 $('#tRun').addEventListener('click', async () => {
   if (!T.file || !T.meta || T.busy) return;
   const { plan } = build();
-  const tool = T.tool, meta = T.meta;
+  const meta = T.meta;
   showErr('');
   T.busy = true;
   T.abort = new AbortController();
@@ -513,24 +544,26 @@ $('#tRun').addEventListener('click', async () => {
   $('#tStatus').textContent = 'Starting…';
   setState('work');
   try {
-    const out = await enhance(T.file, tool, meta, plan, {
+    const out = await enhance(T.file, meta, plan, {
       signal: T.abort.signal,
       onStatus: s => { $('#tStatus').textContent = s; },
       onProgress: p => { $('#tBar').style.width = Math.round(p * 100) + '%'; $('#tStatus').textContent = 'Enhancing… ' + Math.round(p * 100) + '%'; }
     });
     const ext = out.type === 'video/mp4' ? 'mp4' : 'webm';
     const base = T.file.name.replace(/\.[^.]+$/, '');
-    const name = `${base}-${tool === 'quality' ? 'hq' : '60fps'}.${ext}`;
+    const tag = (plan.H >= 2160 || plan.W >= 2160 ? '4k' : Math.min(plan.W, plan.H) + 'p') + plan.fps;
+    const name = `${base}-enhanced-${tag}.${ext}`;
     if (T.outUrl) URL.revokeObjectURL(T.outUrl);
     T.outFile = new File([out.blob], name, { type: out.type, lastModified: Date.now() });
     T.outUrl = URL.createObjectURL(T.outFile);
     $('#tPreview').src = T.outUrl;
     $('#tSave').href = T.outUrl;
     $('#tSave').download = name;
-    $('#tDoneInfo').textContent = `${name} · ${fmtSize(T.outFile.size)} · ${plan.W}×${plan.H}`;
+    $('#tDoneInfo').textContent = `${name} · ${fmtSize(T.outFile.size)} · ${plan.W}×${plan.H} · ${plan.fps} fps`;
     renderFinds($('#tApplied'), plan.fixes.map(t => ({ level: 'ok', title: t })), false);
     const notes = [];
     if (ext === 'webm') notes.push('Your browser saved this as WebM. For an MP4, run it on an iPhone/Safari or a recent Chrome, or convert it afterward.');
+    if (out.achieved && out.achieved < plan.fps * 0.85) notes.push(`Your device reached about ${Math.round(out.achieved)} fps while rendering, below the ${plan.fps} you asked for. Try 60 fps or a lower resolution for a smoother result.`);
     if (out.noAudio) notes.push('Audio could not be captured in this browser, so the result has no sound.');
     $('#tFmt').textContent = notes.join(' ');
     $('#tFmt').hidden = !notes.length;

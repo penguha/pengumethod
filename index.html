@@ -21,7 +21,7 @@
 m=/Android|iPhone|iPad|iPod|Mobile|Silk|Opera Mini/i.test(ua)||(/Mac/.test(n.platform||'')&&t>1)||(t>0&&window.matchMedia&&matchMedia('(pointer:coarse)').matches);
 if(!m)document.documentElement.setAttribute('data-desktop','');})();
 </script>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -138,19 +138,15 @@ if(!m)document.documentElement.setAttribute('data-desktop','');})();
 
   <!-- ===== CATEGORY 2: TOOLS (mobile + PC) ===== -->
   <div class="view" id="view-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
-    <section class="panel" id="tools" data-tool="quality" aria-labelledby="tt">
+    <section class="panel" id="tools" data-tool="enhance" aria-labelledby="tt">
       <span class="plat">Mobile + PC</span>
       <h1 id="tt">Tools</h1>
       <p class="sub" id="tSub">Scan your edit for problems, then fix them automatically.</p>
 
       <div class="methods" id="tPick" role="radiogroup" aria-label="Tool">
-        <button type="button" class="m" role="radio" aria-checked="true" data-tool="quality">
+        <button type="button" class="m" role="radio" aria-checked="true" data-tool="enhance">
           <span class="dot" aria-hidden="true"></span>
-          <span class="txt"><b>Quality Enhancer</b><small>Finds blur, low res, artifacts, bad light and fixes them</small></span>
-        </button>
-        <button type="button" class="m" role="radio" aria-checked="false" data-tool="fps">
-          <span class="dot" aria-hidden="true"></span>
-          <span class="txt"><b>FPS Enhancer</b><small>Finds choppy or fake 60fps and rebuilds it smooth</small></span>
+          <span class="txt"><b>Enhancer</b><small>Fixes blur, low res, choppy fps. Up to 4K and 120 fps</small></span>
         </button>
         <button type="button" class="m" role="radio" aria-checked="false" data-tool="checker">
           <span class="dot" aria-hidden="true"></span>
@@ -178,6 +174,22 @@ if(!m)document.documentElement.setAttribute('data-desktop','');})();
       <div id="tReport" hidden>
         <h2>What I found</h2>
         <ul class="finds" id="tFinds"></ul>
+        <h2>Output</h2>
+        <div class="opt"><span class="lbl">Resolution</span>
+          <div class="seg" id="tResSeg" role="radiogroup" aria-label="Resolution">
+            <button type="button" role="radio" aria-checked="true" data-v="auto">Auto</button>
+            <button type="button" role="radio" aria-checked="false" data-v="1080">1080p</button>
+            <button type="button" role="radio" aria-checked="false" data-v="1440">1440p</button>
+            <button type="button" role="radio" aria-checked="false" data-v="2160">4K</button>
+          </div></div>
+        <div class="opt"><span class="lbl">Frame rate</span>
+          <div class="seg" id="tFpsSeg" role="radiogroup" aria-label="Frame rate">
+            <button type="button" role="radio" aria-checked="true" data-v="auto">Auto</button>
+            <button type="button" role="radio" aria-checked="false" data-v="60">60</button>
+            <button type="button" role="radio" aria-checked="false" data-v="120">120</button>
+          </div></div>
+        <p class="out" id="tOut"></p>
+        <p class="note" id="tHeavy" hidden></p>
       </div>
 
       <p class="error" id="tErr" role="alert" hidden></p>
@@ -226,6 +238,6 @@ if(!m)document.documentElement.setAttribute('data-desktop','');})();
 <noscript><p class="error" style="margin:16px">JavaScript is required.</p></noscript>
 <script nomodule>document.getElementById('app').insertAdjacentHTML('afterbegin','<p class="error">Your browser is too old. Update it (iOS 14+ / Chrome 90+) and reload.</p>')</script>
 <script>document.getElementById("gate-url").textContent=location.host||location.href</script>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>
