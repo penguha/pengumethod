@@ -4,6 +4,10 @@
     {
       "source": "/cb/:path*",
       "destination": "https://compressbase.com/:path*"
+    },
+    {
+      "source": "/tt/:path*",
+      "destination": "https://www.tiktok.com/:path*"
     }
   ],
   "headers": [

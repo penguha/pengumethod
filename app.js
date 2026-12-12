@@ -2,9 +2,12 @@
 // Engines (ported from the Pengu Method extension):
 //   editing-news -> OBX, bundled in ./lib, runs fully on-device
 //   zilem        -> Patchbox, loaded from CompressBase at runtime (needs internet)
+// Categories: Upload Method (phones only) and Tools (phones + PC, see tools.js).
 // Powered by CompressBase (https://compressbase.com/). Keep the credit visible.
 
 import './compat.js';
+import './tools.js';
+import './checker.js';
 
 const $ = s => document.querySelector(s);
 const TAG = ' | pengu method #pengumethod |';
@@ -207,3 +210,19 @@ $('#again').addEventListener('click', () => {
   show($('#err1'), '');
   go(1);
 });
+
+/* ---------- categories: Upload Method (mobile only) / Tools (mobile + PC) ---------- */
+const DESKTOP = document.documentElement.hasAttribute('data-desktop');
+
+function setView(v, push) {
+  $('#app').dataset.view = v;
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.v === v));
+  $('#view-upload').hidden = v !== 'upload';
+  $('#view-tools').hidden = v !== 'tools';
+  if (push) { try { history.replaceState(null, '', v === 'tools' ? '#tools' : location.pathname + location.search); } catch { /* ignore */ } }
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setView(t.dataset.v, true)));
+$('#lockTools').addEventListener('click', () => setView('tools', true));
+// PCs open on Tools; phones open on Upload Method (or Tools when the link ends in #tools).
+setView(location.hash === '#tools' || DESKTOP ? 'tools' : 'upload', false);
