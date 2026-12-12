@@ -154,6 +154,19 @@ function summarize(data) {
 const BAD_NET = 'Could not reach the checker. Check your connection and try again.';
 const isNetErr = e => e && (e.name === 'TypeError' || /load failed|failed to fetch|networkerror/i.test(String(e.message)));
 
+// Main route: the middleware (middleware.js) resolves short links and reads the video data server-side.
+async function viaApi(url) {
+  const r = await fetch('/tt/lookup?url=' + encodeURIComponent(url), { credentials: 'omit', cache: 'no-store' });
+  let j;
+  try { j = await r.json(); } catch (e) { return null; } // middleware not active: fall back below
+  if (j.error) throw new Error(j.error);
+  if (j.status === 404) return { state: 'hidden', code: 404, id: j.id };
+  if (j.unknown || !j.data) return { state: 'unknown', id: j.id, reason: 'TikTok did not return the video data (it may have blocked the check). Try again later.' };
+  const out = summarize(j.data);
+  if (!out.id) out.id = j.id;
+  return out;
+}
+
 // Short links (vt./vm.tiktok.com, tiktok.com/t/...): TikTok's oEmbed endpoint accepts them and returns the video ID + author.
 async function expandShort(url) {
   const r = await fetch('/tt/oembed?url=' + encodeURIComponent(url), { credentials: 'omit', cache: 'no-store' });
@@ -181,6 +194,8 @@ async function lookup(url) {
   let u = new URL(url);
   let m = u.pathname.match(/\/(?:video|photo)\/(\d+)/);
   try {
+    const viaMw = await viaApi(url).catch(e => { if (isNetErr(e)) return null; throw e; });
+    if (viaMw) return viaMw;
     if (!m) { u = await expandShort(url); m = u.pathname.match(/\/(?:video|photo)\/(\d+)/); }
     return await viaRewrite(u, m[1]);
   } catch (e) {

@@ -20,13 +20,14 @@ Static site, no build step.
 
 ## Tools
 
-- **Pengu Checker**: paste a TikTok video link (pasting checks it right away) and get a preview, quality, fps (measured in the background), resolution, bitrate, ID, region, post date and a shadow-ban estimate (does the post load for a logged-out viewer). Black and white UI. It reads the page through the `/tt/` rewrite in `vercel.json`, so it needs no extra files. Short links (vt.tiktok.com, vm.tiktok.com) are expanded through TikTok oEmbed via the same rewrite. If TikTok blocks the request the result says "Unknown".
+- **Pengu Checker**: paste a TikTok video link (pasting checks it right away) and get a preview, quality, fps (measured in the background), resolution, bitrate, ID, region, post date and a shadow-ban estimate (does the post load for a logged-out viewer). Black and white UI. It reads TikTok server-side through `middleware.js` (Vercel Routing Middleware, project root, route `/tt/lookup`), which asks TikTok like a desktop browser; a mobile user-agent made TikTok redirect cross-origin and phones showed "Load failed". Falls back to the `/tt/` rewrite. Short links (vt.tiktok.com, vm.tiktok.com) are resolved by the middleware (oEmbed is the fallback). If TikTok blocks the request the result says "Unknown".
 
 ## Layout
 
 - `index.html`, `style.css`, `app.js`: the 3-step UI
 - `checker.js`: Pengu Checker
 - `client.js`, `obx.js`, `resolution.js`: patch engine; `compat.js`: polyfills for old phones. Everything is in ONE flat folder (no subfolders).
+- `middleware.js`: Pengu Checker backend (short links + desktop-UA fetch)
 - `vercel.json`: security headers + proxy to CompressBase for the second method
 
 Powered by [CompressBase](https://compressbase.com/). Keep the credit in the footer visible.
