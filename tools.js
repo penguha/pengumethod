@@ -132,7 +132,7 @@ export async function measureMotion(v, dur) {
     const mi = median(ints);
     out.fps = snapFps(1 / mi);
     out.jitter = ints.filter(i => Math.abs(i - mi) > 0.35 * mi).length / ints.length;
-    const THR = 0.5, moving = diffs.filter(x => x >= THR).length;
+    const THR = 0.12, moving = diffs.filter(x => x >= THR).length;
     if (diffs.length >= 12 && moving >= diffs.length * 0.3) {
       out.dup = 1 - moving / diffs.length;
       const gaps = []; let c = 1;
@@ -185,7 +185,7 @@ vec3 P(float x,float y){
 }
 void main(){
   vec3 a0=texture2D(u_a,v_uv).rgb, b0=texture2D(u_b,v_uv).rgb;
-  float still=1.-smoothstep(.10,.32,length(a0-b0));
+  float still=1.-smoothstep(.22,.6,length(a0-b0));
   T=mix(step(.5,u_t),u_t,still);
   vec3 c=mix(a0,b0,T),n=P(0.,-1.),s=P(0.,1.),w=P(-1.,0.),e=P(1.,0.);
   vec3 avg=(c*2.+n+s+w+e)/6.;
@@ -243,6 +243,22 @@ function makeGL(canvas, fs) {
 }
 
 /* ---------------------------------------------------------------- enhance (render + record) */
+
+// Screen refresh rate, from a few animation frames.
+function measureRefresh() {
+  return new Promise(res => {
+    const a = [];
+    let last = 0;
+    const f = ts => {
+      if (last) a.push(ts - last);
+      last = ts;
+      if (a.length < 12) requestAnimationFrame(f);
+      else { const m = median(a); res(m > 0 ? Math.round(1000 / m / 10) * 10 : 60); }
+    };
+    requestAnimationFrame(f);
+    setTimeout(() => res(60), 800);
+  });
+}
 
 function pickMime() {
   if (!window.MediaRecorder) return '';
@@ -310,8 +326,8 @@ async function enhance(file, m, plan, { signal, onStatus, onProgress }) {
       for (let i = 0, j = 0; i < N; i++, j += 4) gray[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
       let diff = 99;
       if (prevSmall) { let s = 0; for (let i = 0; i < N; i++) s += Math.abs(gray[i] - prevSmall[i]); diff = s / N; }
-      const t = performance.now();
-      if (diff < 0.5 && have && t - lastUniq < 250) return;
+      const t = (meta && meta.expectedDisplayTime) || performance.now();
+      if (diff < 0.12 && have && t - lastUniq < 200) return;
       prevSmall = gray; lastUniq = t;
       const media = meta && meta.mediaTime != null ? meta.mediaTime : v.currentTime;
       if (!have) {
@@ -362,18 +378,36 @@ async function enhance(file, m, plan, { signal, onStatus, onProgress }) {
     onStatus('Enhancing…');
 
     if (plan.interp) {
-      // output clock: F frames per second, independent of the screen refresh rate (so 120 works on a 60 Hz screen)
       const period = 1000 / F;
-      let next = performance.now();
-      const step = () => {
-        if (stopped) return;
-        const now = performance.now();
-        if (have) draw(Math.min(1, Math.max(0, (now - curWall) / interval)));
-        next += period;
-        if (next < now - period * 3) next = now;
-        timer = setTimeout(step, Math.max(0, next - performance.now()));
-      };
-      step();
+      const alpha = now => Math.min(1, Math.max(0, (now - curWall) / interval));
+      const hz = await measureRefresh();
+      if (F <= hz * 1.03) {
+        // vsync-locked pacing: even spacing, no timer jitter (this is what keeps it smooth)
+        let next = 0;
+        const tick = ts => {
+          if (stopped) return;
+          raf = requestAnimationFrame(tick);
+          if (!next) next = ts;
+          if (ts + 1 >= next) {
+            if (have) draw(alpha(performance.now()));
+            next += period;
+            if (next < ts - period * 2) next = ts + period;
+          }
+        };
+        raf = requestAnimationFrame(tick);
+      } else {
+        // above the screen refresh rate (e.g. 120 on a 60 Hz screen): self-correcting timer
+        let next = performance.now();
+        const step = () => {
+          if (stopped) return;
+          const now = performance.now();
+          if (have) draw(alpha(now));
+          next += period;
+          if (next < now - period * 3) next = now;
+          timer = setTimeout(step, Math.max(0, next - performance.now()));
+        };
+        step();
+      }
     }
     if ('requestVideoFrameCallback' in v) {
       const loop = (now, meta) => { onFrame(now, meta); if (!v.ended && !stopped) v.requestVideoFrameCallback(loop); };

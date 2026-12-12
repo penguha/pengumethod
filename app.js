@@ -6,8 +6,8 @@
 // Powered by CompressBase (https://compressbase.com/). Keep the credit visible.
 
 import './compat.js';
-import './tools.js?v=4';
-import './checker.js?v=4';
+import './tools.js?v=5';
+import './checker.js?v=5';
 
 const $ = s => document.querySelector(s);
 const TAG = ' | pengu method #pengumethod |';
