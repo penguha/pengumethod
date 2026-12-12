@@ -466,6 +466,7 @@ document.querySelectorAll('#tPick .m').forEach(b => b.addEventListener('click', 
   if (T.busy) return;
   T.tool = b.dataset.tool;
   $('#tools').dataset.tool = T.tool;
+  $('#tChecker').hidden = T.tool !== 'checker';
   document.querySelectorAll('#tPick .m').forEach(x => x.setAttribute('aria-checked', x === b));
   ui.sub.textContent = SUB[T.tool];
   if (T.tool !== 'checker' && T.state === 'report' && T.meta) showReport();

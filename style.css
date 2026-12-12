@@ -232,8 +232,8 @@ h2 { margin: 4px 0 0; font-size: 13px; letter-spacing: .12em; text-transform: up
 #tools[data-tool="checker"] #tDrop, #tools[data-tool="checker"] #tCard, #tools[data-tool="checker"] #tScan,
 #tools[data-tool="checker"] #tReport, #tools[data-tool="checker"] #tRun, #tools[data-tool="checker"] #tWork,
 #tools[data-tool="checker"] #tDone, #tools[data-tool="checker"] #tErr { display: none !important; }
-.chk { display: none; flex-direction: column; gap: 14px; }
-#tools[data-tool="checker"] .chk { display: flex; }
+.chk { display: flex; flex-direction: column; gap: 14px; }
+.chk[hidden] { display: none !important; }
 #cLoad { display: flex; flex-direction: column; gap: 12px; }
 #cLoad[hidden], #cRes[hidden] { display: none !important; }
 .linkrow { display: flex; gap: 8px; align-items: center; }
